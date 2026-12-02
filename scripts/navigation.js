@@ -142,7 +142,17 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
     if(s.paused)throw Error("Resolve the pending encounter or resume the journey first.");
     const token=markerFor(s);
     if(!validMarker(token,j.id))throw Error("Create the journey marker first.");
-    const point=neighborFor(token,direction);
+    const cursed=(s.curseMovesRemaining??0)>0;
+    let actualDirection=direction;
+    if(cursed && s.curseDirection==="single")actualDirection=s.curseFixedDirection||direction;
+    // In each-step-random mode, each curse step receives a fresh visible d6.
+    // Its movement does not create another encounter or consume travel time.
+    if(cursed && s.curseDirection==="each"){
+      const die=await (new Roll("1d6")).evaluate();
+      await die.toMessage({speaker:{alias:"Journey Guide"},flavor:"Traveler's Curse — random forced direction"});
+      actualDirection=["nw","ne","e","se","sw","w"][die.total-1];
+    }
+    const point=neighborFor(token,actualDirection);
     busy=true;
     internalMoves.add(token.uuid);
     const previous={x:token.x,y:token.y};
@@ -150,7 +160,12 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
       await token.update(point,{animate:false});
       // The navigation button is the ONLY source of travel progression.
       // Never infer movement from the token update hook.
-      if(s.active)await advance(s,1);
+      if(cursed){
+        s.curseMovesRemaining=Math.max(0,(s.curseMovesRemaining??0)-1);
+        if(s.curseDirection==="single" && s.curseMovesRemaining>0)s.curseFixedDirection=actualDirection;
+        else if(s.curseMovesRemaining===0)s.curseFixedDirection=null;
+        await save(s);
+      }else if(s.active)await advance(s,1);
     }catch(error){
       // Restore the marker if journey processing fails after it moved.
       if(token.x!==previous.x||token.y!==previous.y){
@@ -171,6 +186,9 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
     const art=escape(artFor(s));
     const sceneLabel=escape(scene?.name || "No scene linked");
     const disableMove=(!isGM()||!linked||s.paused||!canvas?.grid?.isHexagonal||canvas.scene?.id!==s.scene)?"disabled":"";
+    const curseNote=(s.curseMovesRemaining??0)>0
+      ? `<p class="xh-curse-note">Traveler's Curse: <b>${s.curseMovesRemaining}</b> forced hex move(s) remain. ${s.curseDirection==="each"?"Each arrow click rolls a random direction.":"The first direction chosen is repeated."} These do not trigger normal travel or encounter rolls.</p>`
+      : "";
     return `<section class="xh-nav">
       <h3>Journey Map Navigation</h3>
       <p class="xh-hint">Scene: <b>${sceneLabel}</b> · ${linked?"Locked journey marker ready":"Marker needs creation"} · ${s.active?"Travel is active":"Positioning mode (does not count travel)"}</p>
@@ -178,6 +196,7 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
         <button type="button" data-xh-scene-bind ${isGM()?"":"disabled"}>Bind Current Scene / Create Marker</button>
         <button type="button" data-xh-open-scene ${scene?"":"disabled"}>Open Linked Scene</button>
       </div>
+      ${curseNote}
       <div class="xh-hex-controls" role="group" aria-label="Move journey marker one hex">
         <button type="button" class="xh-nw" data-xh-direction="nw" title="Northwest" ${disableMove}>↖</button>
         <button type="button" class="xh-ne" data-xh-direction="ne" title="Northeast" ${disableMove}>↗</button>
@@ -210,6 +229,7 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
         const scene=sceneFor(getState());
         if(!scene)throw Error("No scene linked.");
         await scene.view();
+        if(isGM()) await ensureToken(getState());
         render();
       }catch(e){ui.notifications.error(e.message);}
     });
