@@ -1,0 +1,21 @@
+name: Verify Hexcrawl module
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check ES module syntax
+        run: |
+          cp scripts/main.js /tmp/xendrik-main.mjs
+          cp scripts/navigation.js /tmp/xendrik-navigation.mjs
+          node --check /tmp/xendrik-main.mjs
+          node --check /tmp/xendrik-navigation.mjs
+      - name: Test scene-bound movement controller
+        run: node --test tests/navigation.test.mjs
