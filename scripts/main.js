@@ -290,7 +290,7 @@ class JourneySidebar extends HandlebarsApplicationMixin(AbstractSidebarTab){
  static PARTS={content:{template:'modules/xendrik-hexcrawl/templates/sidebar.hbs',root:true}};
  async _prepareContext(options){
    const c=await super._prepareContext(options),db=library();
-   return {...c,isGM:gm(),folders:db.folders.map(f=>({...f,items:db.items.filter(j=>j.folder===f.id).map(j=>({...j,selected:j.id===activeId(),active:j.data.active,day:j.data.days+1}))})),ungrouped:db.items.filter(j=>!j.folder||!db.folders.some(f=>f.id===j.folder)).map(j=>({...j,selected:j.id===activeId(),active:j.data.active,day:j.data.days+1}))};
+   return {...c,isGM:gm(),folders:db.folders.map(f=>({...f,items:db.items.filter(j=>j.folder===f.id).map(j=>({...j,sceneName:game.scenes.get(j.data.scene)?.name??'Unbound',selected:j.id===activeId(),active:j.data.active,day:j.data.days+1}))})),ungrouped:db.items.filter(j=>!j.folder||!db.folders.some(f=>f.id===j.folder)).map(j=>({...j,sceneName:game.scenes.get(j.data.scene)?.name??'Unbound',selected:j.id===activeId(),active:j.data.active,day:j.data.days+1}))};
  }
  async _onRender(context,options){
    await super._onRender(context,options);
