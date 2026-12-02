@@ -10,6 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify JavaScript and navigation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp scripts/main.js /tmp/xendrik-main.mjs
+          cp scripts/navigation.js /tmp/xendrik-navigation.mjs
+          node --check /tmp/xendrik-main.mjs
+          node --check /tmp/xendrik-navigation.mjs
+          node --test tests/navigation.test.mjs
       - name: Build Foundry release archive
         shell: bash
         run: |
