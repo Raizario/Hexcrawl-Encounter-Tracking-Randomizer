@@ -49,6 +49,7 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
     if (forceCurrentScene) {
       if (!canvas?.scene) throw Error("Open a hex map before binding the journey.");
       requireHexScene(canvas.scene);
+      if(s.active && s.scene && s.scene!==canvas.scene.id)throw Error("End the current journey before binding it to another scene.");
       s.scene = canvas.scene.id;
       // Never delete a previously linked token on another scene.
       s.token = null;
@@ -142,24 +143,23 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
     if(s.paused)throw Error("Resolve the pending encounter or resume the journey first.");
     const token=markerFor(s);
     if(!validMarker(token,j.id))throw Error("Create the journey marker first.");
-    const cursed=(s.curseMovesRemaining??0)>0;
-    let actualDirection=direction;
-    if(cursed && s.curseDirection==="single")actualDirection=s.curseFixedDirection||direction;
-    // In each-step-random mode, each curse step receives a fresh visible d6.
-    // Its movement does not create another encounter or consume travel time.
-    if(cursed && s.curseDirection==="each"){
-      const die=await (new Roll("1d6")).evaluate();
-      await die.toMessage({speaker:{alias:"Journey Guide"},flavor:"Traveler's Curse — random forced direction"});
-      actualDirection=["nw","ne","e","se","sw","w"][die.total-1];
-    }
-    const point=neighborFor(token,actualDirection);
     busy=true;
-    internalMoves.add(token.uuid);
-    const previous={x:token.x,y:token.y};
-    try{
+    let moved=false,previous=null,point=null;
+    try {
+      const cursed=(s.curseMovesRemaining??0)>0;
+      let actualDirection=direction;
+      if(cursed && s.curseDirection==="single")actualDirection=s.curseFixedDirection||direction;
+      if(cursed && s.curseDirection==="each"){
+        const die=await (new Roll("1d6")).evaluate();
+        await die.toMessage({speaker:{alias:"Journey Guide"},flavor:"Traveler's Curse — random forced direction"});
+        actualDirection=["nw","ne","e","se","sw","w"][die.total-1];
+      }
+      point=neighborFor(token,actualDirection);
+      previous={x:token.x,y:token.y};
+      internalMoves.add(token.uuid);
       await token.update(point,{animate:false});
-      // The navigation button is the ONLY source of travel progression.
-      // Never infer movement from the token update hook.
+      moved=true;
+      // The press itself advances the journey, never an updateToken callback.
       if(cursed){
         s.curseMovesRemaining=Math.max(0,(s.curseMovesRemaining??0)-1);
         if(s.curseDirection==="single" && s.curseMovesRemaining>0)s.curseFixedDirection=actualDirection;
@@ -167,8 +167,7 @@ export function createJourneyNavigation({id,getCurrent,getState,save,advance,ren
         await save(s);
       }else if(s.active)await advance(s,1);
     }catch(error){
-      // Restore the marker if journey processing fails after it moved.
-      if(token.x!==previous.x||token.y!==previous.y){
+      if(moved && previous && (token.x!==previous.x || token.y!==previous.y)){
         try{await token.update(previous,{animate:false});}catch(e){console.error("Journey marker recovery",e);}
       }
       throw error;
